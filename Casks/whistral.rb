@@ -1,6 +1,6 @@
 cask "whistral" do
-  version "0.7.0"
-  sha256 "380ed50198b71cceb2426ec6cd28281be5761830ad751baa106902fcfcc40409"
+  version "0.7.1"
+  sha256 "5b4b3f70fb281d612a36da04670cb2969743474ed046f4292501b820e8e88a87"
 
   url "https://github.com/ThriveEngineer/Whistral/releases/download/v#{version}/Whistral-#{version}.zip"
   name "Whistral"

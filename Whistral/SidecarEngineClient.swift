@@ -451,8 +451,13 @@ final class SidecarEngineClient: NSObject {
     func terminate() {
         isAppTerminating = true
         quit()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.process?.terminate()
+        // Capture the process before nil-ing it below: the force-kill closure
+        // must still reference the real Process if the engine ignores `quit`
+        // within 0.5 s, otherwise it would orphan the Python engine (and its
+        // GPU memory).
+        let proc = process
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            proc?.terminate()
         }
         // Pipe state is owned by the write queue. FIFO order sends the quit
         // command (enqueued by quit() above) before this invalidation runs.

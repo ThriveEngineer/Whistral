@@ -17,10 +17,11 @@ final class TranscriptionController: NSObject, ObservableObject {
 
     let hud = HUDController()
     let audio = AudioCaptureEngine()
-    /// The active speech backend (sidecar or on-device Core ML), resolved
-    /// from the selected model ID on every access so switching models in
-    /// Settings takes effect immediately.
-    private var engine: any SpeechEngine { AppModel.shared.activeEngine }
+    /// The engine that owns the current dictation session, captured at
+    /// startSession() so a mid-session model switch in Settings can't reroute
+    /// stop()/cancel() to a different engine and strand the old session
+    /// (its .final would never arrive and the watchdog would kill the text).
+    private var sessionEngine: (any SpeechEngine)?
     private let settings: SettingsStore
 
     // MARK: - State
@@ -83,7 +84,7 @@ final class TranscriptionController: NSObject, ObservableObject {
     private func wireObservers() {
         audio.onAudio = { [weak self] samples in
             guard let self, case .recording = self.phase else { return }
-            self.engine.sendAudio(samples: samples)
+            (self.sessionEngine ?? AppModel.shared.activeEngine).sendAudio(samples: samples)
         }
         audio.onLevel = { [weak hud = self.hud] level in
             hud?.reportRawLevel(level)
@@ -133,6 +134,10 @@ final class TranscriptionController: NSObject, ObservableObject {
         currentText = ""
         cancelled = false
         sessionToken += 1
+        // Capture the engine for this session: every session-lifecycle call
+        // (sendAudio/start/stop/cancel) goes to this instance, even if the
+        // user switches models in Settings mid-session.
+        sessionEngine = AppModel.shared.activeEngine
 
         switch AppModel.shared.engineState {
         case .ready:
@@ -214,7 +219,7 @@ final class TranscriptionController: NSObject, ObservableObject {
             // rejected — it would add dictation-start latency.
             SessionSounds.maybePlayStart(enabled: settings.soundFeedback)
             try audio.start()
-            engine.start(delayMs: settings.transcriptionDelayMs, sessionToken: sessionToken)
+            (sessionEngine ?? AppModel.shared.activeEngine).start(delayMs: settings.transcriptionDelayMs, sessionToken: sessionToken)
             phase = .recording
             scheduleMaxDurationWatchdog()
             if settings.llmCorrection, FoundationModelsCorrector.isAvailable {
@@ -273,7 +278,7 @@ final class TranscriptionController: NSObject, ObservableObject {
         if let finalizingMessage {
             hud.update(text: finalizingMessage)
         }
-        engine.stop()
+        (sessionEngine ?? AppModel.shared.activeEngine).stop()
         // Final text arrives via engine event (didReceiveEvent). A watchdog
         // force-resets if the engine never replies (process death, hang).
         let token = sessionToken
@@ -288,7 +293,7 @@ final class TranscriptionController: NSObject, ObservableObject {
         guard phase == .recording || phase == .starting || phase == .finalizing else { return }
         cancelled = true
         audio.stop()
-        engine.cancel()
+        (sessionEngine ?? AppModel.shared.activeEngine).cancel()
         // Intentionally silent: a cancelled dictation gets no sound cue, only
         // the HUD going away. (resetToIdle() therefore plays nothing here.)
         resetToIdle()
@@ -299,6 +304,12 @@ final class TranscriptionController: NSObject, ObservableObject {
     private func resetToIdle(hideHUD: Bool = true) {
         phase = .idle
         pendingStart = false
+        // Bump the token so delayed closures that captured an older token
+        // (45 s watchdog, LLM correction Task, HUD-hide timers) become no-ops
+        // after the reset — a slow correction can no longer deliverText late.
+        sessionToken += 1
+        // Release the engine captured for this session.
+        sessionEngine = nil
         audio.stop() // idempotent; also covers error-driven exits mid-recording
         // Release the on-device LLM corrector sessions so the Foundation
         // Model's memory is freed while idle. They are re-created by prewarm()
@@ -388,6 +399,18 @@ final class TranscriptionController: NSObject, ObservableObject {
             }
 
         case .modelState(let state):
+            // An engine that stops or errors mid-finalization can never send
+            // .final: reset now instead of holding the HUD up until the 45 s
+            // watchdog fires. (.stopped during finalizing resets silently;
+            // the watchdog remains as backstop.)
+            if phase == .finalizing {
+                switch state {
+                case .stopped, .error:
+                    resetToIdle()
+                default:
+                    break
+                }
+            }
             // Load/download progress proves the engine is alive: a queued
             // session's watchdog is re-armed instead of firing mid-download.
             if pendingStart {

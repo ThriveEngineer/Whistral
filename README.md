@@ -44,7 +44,7 @@ brew upgrade --cask whistral
 
 Download the pre-built, notarized release archive directly:
 
-1. Download **[Whistral-0.6.1.zip](https://github.com/ThriveEngineer/Whistral/releases/latest/download/Whistral-0.6.1.zip)** from [GitHub Releases](https://github.com/ThriveEngineer/Whistral/releases/latest).
+1. Download **[Whistral-0.7.0.zip](https://github.com/ThriveEngineer/Whistral/releases/latest/download/Whistral-0.7.0.zip)** from [GitHub Releases](https://github.com/ThriveEngineer/Whistral/releases/latest).
 2. Unpack the zip archive and drag `Whistral.app` into your `/Applications` folder.
 3. Launch Whistral. *(Because the app is officially signed with an Apple Developer ID and notarized by Apple's Notary Service, Gatekeeper allows it to launch immediately with zero security blocks).*
 
@@ -72,7 +72,10 @@ The resulting `Whistral.app` bundle will be located under `build/DerivedData/Bui
   - ⏳ **Transcribing:** smooth CoreAnimation loading spinner (dead-centered).
   - 🧹 **Cleaning:** dedicated broom clean-up indicator during Apple Intelligence self-correction.
 - **Multilingual Smart Correction & Cross-Sentence Resolution** — uses Apple's on-device Foundation Model to eliminate fillers (*uh*, *um*, *like* / *äh*, *ähm* / *eh*, *este* / *يعني*), accurately resolve cross-sentence self-corrections (e.g. *"meet at 10, sorry I meant 11am"* → *"meet at 11am"*, *"Können wir uns morgen treffen? Nein warte, übermorgen"* → *"Können wir uns übermorgen treffen?"*), while preserving real intent (apologies, additions, and intentional phrasing).
-- **Voice formatting commands** — just say *"new paragraph"*, *"bullet list"*, *"comma"*, *"question mark"*, *"make it bold"*, etc. while dictating and they're converted to formatting before insertion. English and German commands supported (*"neuer Absatz"*, *"Komma"*, *"fett"*, …). Bold/italic use markdown, rendered in apps that support it.
+- **Voice formatting commands in 13 languages** — just say *"new paragraph"*, *"bullet list"*, *"comma"*, *"question mark"*, *"make it bold"*, etc. while dictating and they're converted to formatting before insertion. Works in English, German, Spanish, French, Italian, Portuguese, Dutch, Arabic, Korean, Japanese, Russian, Chinese, and Turkish. Bold/italic use markdown, rendered in apps that support it.
+- **Searchable dictation history** — the last 100 transcripts are persisted and searchable from the menu bar ("Search Transcripts…"), with the latest 10 still available as quick-copy shortcuts.
+- **"What's new" sheet** — on the first launch after an update, a short sheet highlights what changed.
+- **Optional idle model unload** — free ~4 GB of GPU/RAM by unloading the speech model after a configurable idle period (Settings → Engine); it reloads automatically on your next dictation.
 - **Snippets / text expansion** — define abbreviation → expansion pairs in Settings → Text (e.g. *"sig"* → your full signature). Whole-word matching with case preservation: *"SIG"* expands in ALL CAPS, *"Sig"* in Title Case.
 - **Automatic text polish** — every transcript gets rule-based cleanup: collapsed double spaces, fixed punctuation spacing, capitalized sentences. URLs, emails, and decimals are preserved.
 - **Speed vs. Quality presets** — choose between Speed (Fast) and Quality (Accurate) for both speech recognition lookahead and LLM post-processing.

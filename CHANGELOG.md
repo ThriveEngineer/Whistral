@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
 ### Added
 
+- **Voice formatting commands in all 13 supported languages** — "new paragraph",
+  "comma", "make it bold", etc. now work in Spanish, French, Italian, Portuguese,
+  Dutch, Arabic, Korean, Japanese, Russian, Chinese, and Turkish, in addition to
+  English and German. 11 new golden tests (46 total, all passing).
 - **"What's new" sheet after updates** — on the first launch after updating
   to a new version, a short sheet highlights the release's key changes. It is
   purely informational, shown once per version, and skipped on the very first

@@ -41,11 +41,17 @@ jobs:
         run: |
           set -euo pipefail
           status=0
-          for f in Whistral/*.swift; do
+          for f in Whistral/*.swift WhistralTests/*.swift; do
             echo "parsing $f"
             swiftc -parse "$f" || status=1
           done
           exit $status
+
+      # Unit tests (WhistralTests) are NOT run on hosted runners: the JSON
+      # .xcproj format needs Xcode 27, which macos-latest does not have (see
+      # header note). Run them on an Xcode 27 machine with:
+      #   xcodebuild test -project Whistral.xcodeproj -scheme Whistral \
+      #     -destination "platform=macOS,arch=arm64"
 
   consistency:
     name: Version and docs consistency (ubuntu)

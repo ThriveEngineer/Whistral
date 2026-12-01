@@ -21,11 +21,13 @@
   ],
   "files": [
     { "kind": "folder", "path": "Whistral", "target-membership": [ "Whistral" ] },
+    { "kind": "folder", "path": "WhistralTests", "target-membership": [ "WhistralTests" ] },
     {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Whistral.app", "id": "A07DC82230AF852200227581", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/WhistralTests.xctest", "id": "A072FA8830BF60CB000C6D18", "type": "wrapper.cfbundle", "index": false },
       ],
     },
   ],
@@ -76,6 +78,27 @@
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
+      },
+    }, {
+      "name": "WhistralTests",
+      "id": "A072FA8730BF60CB000C6D18",
+      "product": "Products/WhistralTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "Whistral",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.thrive.WhistralTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_VERSION": "5.0",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Whistral.app/Contents/MacOS/Whistral",
       },
     },
   ],

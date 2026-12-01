@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-01
+
 ### Fixed
 
 - **Model switches now load the newly selected model** — the modelID sink routed

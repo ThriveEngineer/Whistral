@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Model switches now load the newly selected model** — the modelID sink routed
+  by re-reading `settings.modelID`, which still held the old value when the sink
+  fired, so Voxtral→Voz sent the `voz:` ID to the sidecar and Voz→Voxtral never
+  loaded Voxtral. The sink now routes by the emitted modelID. Additionally, the
+  sidecar engine now ignores scheme-prefixed model IDs with a log-only message
+  instead of surfacing a hard error state, so a misroute can never break
+  dictation.
+
 ## [0.7.0] - 2026-12-01
 
 ### Added

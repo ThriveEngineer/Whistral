@@ -193,10 +193,13 @@ final class AppModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] modelID in
                 guard let self else { return }
-                // (Re)load the newly selected model in the background. Both
-                // engines no-op when their current model is already loaded or
-                // loading, so no in-progress guard is needed here.
-                self.activeEngine.load(modelID: modelID)
+                // (Re)load the newly selected model in the background. Route by
+                // the emitted modelID: settings.modelID still holds the old value
+                // here (@Published emits in willSet), so activeEngine would pick
+                // the wrong engine. Both engines no-op when their current model
+                // is already loaded or loading, so no in-progress guard is needed.
+                let engine: any SpeechEngine = modelID.hasPrefix("voz:") ? self.vozEngine : self.engineClient
+                engine.load(modelID: modelID)
             }
             .store(in: &cancellables)
 

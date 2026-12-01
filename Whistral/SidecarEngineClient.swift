@@ -420,9 +420,7 @@ final class SidecarEngineClient: NSObject {
         // backend; they must never reach this engine, whose Hugging Face
         // loader would reject them. HF repo IDs never contain ':'.
         if modelID.contains(":") {
-            delegate?.speechEngine(self, didReceiveEvent: .modelState(.error(
-                "Model '\(modelID)' is not a Hugging Face repo ID; it is handled by a different engine."
-            )))
+            delegate?.speechEngine(self, didLog: "Ignoring model '\(modelID)': handled by a different engine.")
             return
         }
         writeCommand(["cmd": "load", "model": modelID, "temperature": temperature])

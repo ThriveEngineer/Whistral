@@ -87,9 +87,20 @@ final class PermissionMonitor: ObservableObject {
     private var didRequestAccessibility = false
     private var didRequestInputMonitoring = false
 
+    /// Poll interval while any permission is still missing. Fast so the
+    /// hotkey activates as soon as the user grants the last one.
+    private static let activePollInterval: TimeInterval = 1.0
+    /// Once all three permissions are granted they rarely revert, so back
+    /// off to a slower poll to reduce idle system-API calls.
+    private static let idlePollInterval: TimeInterval = 5.0
+
     func startPolling() {
         guard timer == nil else { return }
-        timer = Timer.publish(every: 1.0, on: .main, in: .common)
+        schedulePoll(after: Self.activePollInterval)
+    }
+
+    private func schedulePoll(after interval: TimeInterval) {
+        timer = Timer.publish(every: interval, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self else { return }
@@ -101,6 +112,15 @@ final class PermissionMonitor: ObservableObject {
                 if newInputMonitoring != self.inputMonitoring {
                     self.objectWillChange.send()
                     self.inputMonitoring = newInputMonitoring
+                }
+                // Back off to the idle interval once everything is granted;
+                // speed back up if any permission is later revoked.
+                let allGranted = newMic == .granted && newAX == .granted && newInputMonitoring == .granted
+                let target = allGranted ? Self.idlePollInterval : Self.activePollInterval
+                if interval != target {
+                    self.timer?.cancel()
+                    self.timer = nil
+                    self.schedulePoll(after: target)
                 }
             }
     }

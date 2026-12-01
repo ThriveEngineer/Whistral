@@ -21,6 +21,7 @@ struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general = "General"
         case dictation = "Dictation"
+        case text = "Text"
         case engine = "Engine"
         case about = "About"
 
@@ -30,6 +31,7 @@ struct SettingsView: View {
             switch self {
             case .general: return "gearshape"
             case .dictation: return "mic"
+            case .text: return "text.bubble"
             case .engine: return "waveform.badge.magnifyingglass"
             case .about: return "info.circle"
             }
@@ -64,6 +66,9 @@ struct SettingsView: View {
                 DictationPane()
                     .tabItem { Label(Pane.dictation.rawValue, systemImage: Pane.dictation.symbol) }
                     .tag(Pane.dictation)
+                TextPane()
+                    .tabItem { Label(Pane.text.rawValue, systemImage: Pane.text.symbol) }
+                    .tag(Pane.text)
                 EnginePane()
                     .tabItem { Label(Pane.engine.rawValue, systemImage: Pane.engine.symbol) }
                     .tag(Pane.engine)
@@ -305,6 +310,154 @@ private struct KeyEventCatcher: NSViewRepresentable {
                 NSEvent.removeMonitor(monitor)
             }
         }
+    }
+}
+
+// MARK: - Text
+
+private struct TextPane: View {
+    @ObservedObject private var settings = SettingsStore.shared
+    @State private var newAbbreviation = ""
+    @State private var newExpansion = ""
+    @State private var editingSnippet: Snippet?
+
+    var body: some View {
+        Form {
+            // ── Voice commands ────────────────────────────────────────────
+            Section {
+                Toggle("Voice formatting commands", isOn: $settings.voiceCommandsEnabled)
+                if settings.voiceCommandsEnabled {
+                    Text("Say commands like \"new paragraph\", \"bullet\", \"comma\", \"question mark\", \"make it bold\" while dictating. German commands (\"neuer Absatz\", \"Komma\", \"Fragezeichen\", \"fett\") are also recognized.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Voice Commands")
+            } footer: {
+                Text("Commands are applied after transcription, before the text is inserted. \"Make it bold\" wraps text in **markdown bold**, which works in apps that render markdown (Slack, Notion, Discord, etc.).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            // ── Snippets ──────────────────────────────────────────────────
+            Section {
+                Toggle("Snippets (text expansion)", isOn: $settings.snippetsEnabled)
+
+                if settings.snippetsEnabled {
+                    if settings.snippets.isEmpty {
+                        Text("No snippets yet. Add one below — e.g. \"sig\" → your full signature.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 4) {
+                                ForEach($settings.snippets) { $snippet in
+                                    HStack(spacing: 8) {
+                                        Text(snippet.abbreviation)
+                                            .font(.system(.body, design: .monospaced))
+                                            .frame(width: 90, alignment: .leading)
+                                            .lineLimit(1)
+                                        Image(systemName: "arrow.right")
+                                            .foregroundStyle(.secondary)
+                                            .font(.caption)
+                                        Text(snippet.expansion)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                        Spacer()
+                                        Button {
+                                            editingSnippet = snippet
+                                        } label: {
+                                            Image(systemName: "pencil")
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                        Button(role: .destructive) {
+                                            settings.snippets.removeAll { $0.id == snippet.id }
+                                        } label: {
+                                            Image(systemName: "trash")
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                    }
+                                    .font(.callout)
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 160)
+                    }
+
+                    Divider()
+
+                    // Add / edit form
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(editingSnippet == nil ? "Add snippet" : "Edit snippet")
+                            .font(.subheadline.weight(.medium))
+                        HStack {
+                            TextField("Abbreviation (e.g. sig)", text: $newAbbreviation)
+                                .textFieldStyle(.roundedBorder)
+                            Text("→")
+                                .foregroundStyle(.secondary)
+                            TextField("Expansion (e.g. full signature)", text: $newExpansion)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        HStack {
+                            if editingSnippet != nil {
+                                Button("Cancel") {
+                                    editingSnippet = nil
+                                    newAbbreviation = ""
+                                    newExpansion = ""
+                                }
+                                .controlSize(.small)
+                            }
+                            Spacer()
+                            Button(editingSnippet == nil ? "Add" : "Save") {
+                                saveSnippet()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(newAbbreviation.trimmingCharacters(in: .whitespaces).isEmpty || newExpansion.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                    }
+                }
+            } header: {
+                Text("Snippets")
+            } footer: {
+                Text("Whole-word matching, case-insensitive. Typing \"SIG\" expands in ALL CAPS, \"Sig\" in Title Case. Snippets are matched after transcription, before insertion.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: editingSnippet) { _, snippet in
+            if let snippet {
+                newAbbreviation = snippet.abbreviation
+                newExpansion = snippet.expansion
+            }
+        }
+    }
+
+    private func saveSnippet() {
+        let abbr = newAbbreviation.trimmingCharacters(in: .whitespacesAndNewlines)
+        let exp = newExpansion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !abbr.isEmpty, !exp.isEmpty else { return }
+
+        if let editing = editingSnippet, let index = settings.snippets.firstIndex(where: { $0.id == editing.id }) {
+            // Prevent duplicate abbreviations (case-insensitive), excluding the snippet being edited.
+            if settings.snippets.contains(where: { $0.id != editing.id && $0.abbreviation.localizedCaseInsensitiveCompare(abbr) == .orderedSame }) {
+                return
+            }
+            settings.snippets[index].abbreviation = abbr
+            settings.snippets[index].expansion = exp
+        } else {
+            // Prevent duplicate abbreviations (case-insensitive).
+            if settings.snippets.contains(where: { $0.abbreviation.localizedCaseInsensitiveCompare(abbr) == .orderedSame }) {
+                return
+            }
+            settings.snippets.append(Snippet(abbreviation: abbr, expansion: exp))
+        }
+        editingSnippet = nil
+        newAbbreviation = ""
+        newExpansion = ""
     }
 }
 

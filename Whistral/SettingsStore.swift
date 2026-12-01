@@ -90,6 +90,9 @@ final class SettingsStore: ObservableObject {
         static let llmCorrectionStyle = "llmCorrectionStyle"
         static let llmCorrectionMode = "llmCorrectionMode"
         static let voxtralMode = "voxtralMode"
+        static let voiceCommandsEnabled = "voiceCommandsEnabled"
+        static let snippetsEnabled = "snippetsEnabled"
+        static let snippets = "snippets"
     }
 
     // MARK: - Values
@@ -140,6 +143,33 @@ final class SettingsStore: ObservableObject {
     @Published var voxtralMode: VoxtralMode = .medium {
         didSet { defaults.set(voxtralMode.rawValue, forKey: Key.voxtralMode); objectWillChange.send() }
     }
+    /// Voice formatting commands ("new paragraph", "bullet", "comma", …).
+    @Published var voiceCommandsEnabled: Bool = true {
+        didSet { defaults.set(voiceCommandsEnabled, forKey: Key.voiceCommandsEnabled); objectWillChange.send() }
+    }
+    /// Snippet / text expansion enabled.
+    @Published var snippetsEnabled: Bool = true {
+        didSet { defaults.set(snippetsEnabled, forKey: Key.snippetsEnabled); objectWillChange.send() }
+    }
+    /// User-defined snippets, persisted as JSON.
+    @Published var snippets: [Snippet] = [] {
+        didSet { persistSnippets(); objectWillChange.send() }
+    }
+
+    private func persistSnippets() {
+        let encoder = JSONEncoder()
+        if let data = try? encoder.encode(snippets) {
+            defaults.set(data, forKey: Key.snippets)
+        }
+    }
+
+    private func restoreSnippets() -> [Snippet] {
+        guard let data = defaults.data(forKey: Key.snippets),
+              let decoded = try? JSONDecoder().decode([Snippet].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
 
     func applyVoxtralMode(_ mode: VoxtralMode) {
         voxtralMode = mode
@@ -184,6 +214,9 @@ final class SettingsStore: ObservableObject {
         llmCorrectionStyle = (defaults.string(forKey: Key.llmCorrectionStyle)).flatMap(CorrectionStyle.init) ?? .natural
         llmCorrectionMode = (defaults.string(forKey: Key.llmCorrectionMode)).flatMap(CorrectionMode.init) ?? .speed
         voxtralMode = (defaults.string(forKey: Key.voxtralMode)).flatMap(VoxtralMode.init) ?? (transcriptionDelayMs <= 240 ? .speed : (transcriptionDelayMs == 480 ? .medium : (transcriptionDelayMs == 720 ? .quality : .custom)))
+        voiceCommandsEnabled = defaults.object(forKey: Key.voiceCommandsEnabled) as? Bool ?? true
+        snippetsEnabled = defaults.object(forKey: Key.snippetsEnabled) as? Bool ?? true
+        snippets = restoreSnippets()
     }
 
     // MARK: - Display

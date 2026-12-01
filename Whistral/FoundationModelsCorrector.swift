@@ -442,6 +442,14 @@ enum FoundationModelsCorrector {
         _ = try? getSession(for: style, mode: mode)
     }
 
+    /// Releases cached language-model sessions so the on-device model's
+    /// memory is freed while idle. Safe to call any time — sessions are
+    /// re-created lazily (or by prewarm at the next dictation start).
+    @MainActor
+    static func clearSessions() {
+        sessions.removeAll()
+    }
+
     /// Whether the on-device Apple Intelligence model is available.
     static var isAvailable: Bool {
         SystemLanguageModel.default.isAvailable

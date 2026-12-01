@@ -8,6 +8,7 @@
 
 import AppKit
 import Combine
+import QuartzCore
 import SwiftUI
 import os.log
 
@@ -218,11 +219,26 @@ final class HUDController: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.05) { [weak self, weak panel] in
             guard let self, self.glowGeneration == gen else { return }
             panel?.orderOut(nil)
+            // Release the hosting view so the repeatForever wave animations
+            // stop consuming GPU/CPU while the glow is hidden.
+            panel?.contentView = nil
         }
     }
 
+    /// Last time the main-queue level update ran. Used to throttle the
+    /// realtime-thread → main dispatch to ~30 fps so we don't flood the
+    /// main queue with a dispatch per audio buffer. `nonisolated(unsafe)`
+    /// because it's read/written from the realtime audio thread; on 64-bit
+    /// platforms Double reads/writes are atomic at the hardware level.
+    private nonisolated(unsafe) var lastLevelUpdate: CFTimeInterval = 0
+
     /// Smooth the raw level reported from the audio thread.
+    /// Throttled to ~30 fps: the audio thread can call this far more often
+    /// than the HUD redraws, and each call allocates a main-queue block.
     nonisolated func reportRawLevel(_ level: Float) {
+        let now = CACurrentMediaTime()
+        if now - lastLevelUpdate < 1.0 / 30.0 { return }
+        lastLevelUpdate = now
         DispatchQueue.main.async {
             let decayed = self.micLevel * 0.80
             self.micLevel = max(level, decayed)

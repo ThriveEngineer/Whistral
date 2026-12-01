@@ -276,6 +276,9 @@ final class SidecarEngineClient: NSObject {
         stdoutQueue.async { [weak self, stdoutPipe] in
             let handle = stdoutPipe.fileHandleForReading
             var buffer = Data()
+            // Cap to guard against a malformed/oversized line without a
+            // newline growing the buffer unbounded.
+            let maxBufferSize = 1 << 20 // 1 MB
             while true {
                 let data = handle.availableData
                 if data.isEmpty { break }
@@ -297,6 +300,11 @@ final class SidecarEngineClient: NSObject {
                             self.delegate?.speechEngine(self, didReceiveEvent: event)
                         }
                     }
+                }
+                // If no newline was found and the buffer exceeds the cap,
+                // drop the excess to prevent unbounded growth.
+                if buffer.count > maxBufferSize {
+                    buffer.removeSubrange(buffer.startIndex..<buffer.index(buffer.startIndex, offsetBy: buffer.count - maxBufferSize))
                 }
             }
         }

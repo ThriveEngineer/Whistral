@@ -9,13 +9,16 @@
 import AVFoundation
 import Foundation
 import os.log
+import Accelerate
 
 final class AudioCaptureEngine: NSObject {
 
     static let targetSampleRate: Double = 16000
     static let targetChannelCount: AVAudioChannelCount = 1
 
-    private let engine = AVAudioEngine()
+    /// Created lazily in start() and released in stop() so the audio engine
+    /// (and its internal buffers) don't sit in memory while idle.
+    private var engine: AVAudioEngine?
 
     /// Called from a realtime audio thread with converted 16 kHz mono samples.
     var onAudio: (([Float32]) -> Void)?
@@ -32,9 +35,12 @@ final class AudioCaptureEngine: NSObject {
     func start() throws {
         guard !isCapturing else { return }
 
+        let engine = AVAudioEngine()
+        self.engine = engine
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0 else {
+            self.engine = nil
             throw AudioCaptureError.noInputDevice
         }
 
@@ -44,10 +50,12 @@ final class AudioCaptureEngine: NSObject {
             channels: Self.targetChannelCount,
             interleaved: false
         ) else {
+            self.engine = nil
             throw AudioCaptureError.conversionFailed
         }
 
         guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            self.engine = nil
             throw AudioCaptureError.conversionFailed
         }
 
@@ -58,16 +66,24 @@ final class AudioCaptureEngine: NSObject {
         // Same tap semantics otherwise — same block type, same removeTap
         // lifetime; installation failures now surface as a thrown error instead
         // of silently leaving no tap installed.
-        try engine.inputNode.__installTap(onBus: 0, bufferSize: 2048, format: tapFormat, error: ()) { [weak self] buffer, _ in
-            self?.handleBuffer(buffer, converter: converter, targetFormat: targetFormat)
+        do {
+            try engine.inputNode.__installTap(onBus: 0, bufferSize: 2048, format: tapFormat, error: ()) { [weak self] buffer, _ in
+                self?.handleBuffer(buffer, converter: converter, targetFormat: targetFormat)
+            }
+        } catch {
+            self.engine = nil
+            throw error
         }
 
         engine.prepare()
         do {
             try engine.start()
         } catch {
-            // Walk the tap back so a failed start can't leak it.
+            // Walk the tap back so a failed start can't leak it, and release
+            // the engine so it doesn't linger after a failed start.
             input.removeTap(onBus: 0)
+            engine.stop()
+            self.engine = nil
             throw error
         }
         isCapturing = true
@@ -79,8 +95,8 @@ final class AudioCaptureEngine: NSObject {
             forName: .AVAudioEngineConfigurationChange,
             object: engine,
             queue: .main
-        ) { [weak self] _ in
-            guard let self, self.isCapturing else { return }
+        ) { [weak self, weak engine] _ in
+            guard let self, let engine, self.isCapturing, self.engine === engine else { return }
             self.stop()
             self.onInterrupted?()
         }
@@ -93,8 +109,12 @@ final class AudioCaptureEngine: NSObject {
             NotificationCenter.default.removeObserver(observer)
             configObserver = nil
         }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        if let engine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
+        // Release the engine so its buffers and audio units are freed while idle.
+        self.engine = nil
     }
 
     var capturing: Bool { isCapturing }
@@ -110,18 +130,18 @@ final class AudioCaptureEngine: NSObject {
         guard frames > 0 else { return }
 
         // Input level for the waveform meters (hardware-rate mono average
-        // across all channels).
+        // across all channels). Uses vDSP for the sum-of-squares across all
+        // channels instead of per-sample Swift loops — faster and lower
+        // memory pressure on the realtime audio thread.
         let channelCount = Int(buffer.format.channelCount)
-        var sum: Float = 0
-        var sampleCount = 0
+        var sumSq: Float = 0
         for ch in 0..<channelCount {
             let ptr = channelData[ch]
-            for i in 0..<frames {
-                sum += ptr[i] * ptr[i]
-            }
-            sampleCount += frames
+            var partial: Float = 0
+            vDSP_svesq(ptr, 1, &partial, vDSP_Length(frames))
+            sumSq += partial
         }
-        let rms = sqrt(sum / Float(max(sampleCount, 1)))
+        let rms = sqrt(sumSq / Float(max(channelCount * frames, 1)))
         let level = min(1, pow(rms * 6.0, 0.6))
         onLevel?(level)
 

@@ -300,6 +300,12 @@ final class TranscriptionController: NSObject, ObservableObject {
         phase = .idle
         pendingStart = false
         audio.stop() // idempotent; also covers error-driven exits mid-recording
+        // Release the on-device LLM corrector sessions so the Foundation
+        // Model's memory is freed while idle. They are re-created by prewarm()
+        // at the next dictation start.
+        if settings.llmCorrection {
+            FoundationModelsCorrector.clearSessions()
+        }
         if hideHUD {
             hud.hide()
         }
@@ -462,11 +468,21 @@ final class TranscriptionController: NSObject, ObservableObject {
     private func deliverText(_ trimmed: String, token: Int) {
         guard !cancelled, sessionToken == token else { resetToIdle(); return }
 
+        // Post-processing pipeline: snippet expansion → voice commands → polish.
+        // Runs on the final text (after optional LLM correction) so structural
+        // commands and snippets apply to the cleaned transcript.
+        let processed = TextPostProcessor.process(
+            trimmed,
+            snippetsEnabled: settings.snippetsEnabled,
+            snippets: settings.snippets,
+            voiceCommandsEnabled: settings.voiceCommandsEnabled
+        )
+
         var insertionFailed = false
-        if settings.autoInsert, !trimmed.isEmpty {
+        if settings.autoInsert, !processed.isEmpty {
             if Permissions.accessibility == .granted {
                 if !TextInserter.insert(
-                    trimmed,
+                    processed,
                     method: settings.insertionMethod,
                     expectedBundleID: captureFrontmostBundleID
                 ) {
@@ -492,7 +508,7 @@ final class TranscriptionController: NSObject, ObservableObject {
             // HUD as if nothing happened.
             // Copy-only on purpose: re-attempting insertion (paste's Cmd+V)
             // after a failure would double-paste into the app that failed.
-            TextInserter.copyToPasteboard(trimmed)
+            TextInserter.copyToPasteboard(processed)
             // Ending the session without hiding the HUD: the message below
             // stays up briefly. sessionToken is unchanged, so it guards the
             // delayed hide against a fresh session started in the meantime.

@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- **Voice formatting commands** — say "new paragraph", "bullet list", "comma",
+  "question mark", "make it bold", etc. while dictating and they are converted
+  to formatting before insertion. English and German commands supported
+  ("neuer Absatz", "Komma", "Fragezeichen", "fett", …). Bold/italic use
+  markdown `**…**` / `*…*`, which renders in apps that support markdown.
+- **Snippets / text expansion** — define abbreviation → expansion pairs in
+  Settings → Text (e.g. "sig" → your full signature). Whole-word, case-insensitive
+  matching with case preservation ("SIG" → ALL CAPS, "Sig" → Title Case).
+  Snippets are persisted and applied after transcription, before insertion.
+- **Automatic text polish** — rule-based cleanup on every transcript: collapses
+  double spaces, fixes spacing around punctuation, capitalizes sentence starts.
+  URLs, emails, decimals, and hyphenated compounds are preserved.
+- **New "Text" tab in Settings** with toggles for voice commands and snippets,
+  plus a full snippet editor (add / edit / delete).
+
+### Changed
+
+- Final transcripts now pass through a post-processing pipeline (snippets →
+  voice commands → polish) in `deliverText()`, after optional LLM Smart
+  Correction.
+
+### Performance
+
+- **Reduced idle memory:** the `AVAudioEngine` is now created lazily on
+  dictation start and released on stop; Foundation Model corrector sessions are
+  cleared when returning to idle (re-warmed on next dictation); the water-glow
+  HUD releases its view when hidden; permission polling backs off from 1 s to
+  5 s once all permissions are granted.
+- **Reduced in-use overhead:** audio level metering uses vDSP instead of
+  per-sample Swift loops; HUD level updates are throttled to ~30 fps; the
+  sidecar stdout read buffer is capped at 1 MB to prevent unbounded growth.
+
 ## [0.5.0] - 2026-11-23
 
 ### Added

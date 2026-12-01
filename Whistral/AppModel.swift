@@ -60,6 +60,8 @@ final class AppModel: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
     private var didWireSettings = false
+    /// Pending idle-unload timer; cancelled whenever dictation resumes.
+    private var idleUnloadWorkItem: DispatchWorkItem?
 
     func loadSettings() {
         settings.load()
@@ -69,6 +71,7 @@ final class AppModel: ObservableObject {
     func start() {
         loadSettings()
         wireEngineClient()
+        observePhaseForIdleUnload()
         engineClient.delegate = self
 
         if settings.hasCompletedOnboarding {
@@ -195,6 +198,58 @@ final class AppModel: ObservableObject {
             .store(in: &cancellables)
 
         observeEscapeKey()
+    }
+
+    // MARK: - Idle model unload
+
+    /// Watches the transcription phase, engine state and the idle-unload
+    /// setting. When dictation goes idle with a loaded model, (re)arms the
+    /// unload timer; any activity cancels it. Also kicks a model reload when
+    /// a dictation is queued while the model is unloaded (idle-unload or
+    /// engine restart) — readiness then starts the queued session.
+    private func observePhaseForIdleUnload() {
+        Publishers.CombineLatest3(
+            transcriber.$phase,
+            $engineState,
+            settings.$idleUnloadMinutes
+        )
+            .receive(on: RunLoop.main)
+            .sink { [weak self] phase, engineState, minutes in
+                guard let self else { return }
+                if phase == .idle, case .ready = engineState, minutes > 0 {
+                    self.armIdleUnloadTimer(minutes: minutes)
+                } else {
+                    self.cancelIdleUnloadTimer()
+                }
+                if phase == .starting, engineState == .stopped {
+                    // The model is unloaded (idle unload) or the engine was
+                    // restarted: re-issue the load so the queued session can
+                    // start once the model reports ready.
+                    self.ensureEngineRunning()
+                    self.activeEngine.load(modelID: self.settings.modelID)
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func armIdleUnloadTimer(minutes: Int) {
+        idleUnloadWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            DispatchQueue.main.async {
+                guard let self,
+                      self.settings.idleUnloadMinutes > 0,
+                      self.transcriber.phase == .idle,
+                      case .ready = self.engineState else { return }
+                self.activeEngine.unload()
+            }
+        }
+        idleUnloadWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(minutes) * 60.0, execute: work)
+    }
+
+    private func cancelIdleUnloadTimer() {
+        idleUnloadWorkItem?.cancel()
+        idleUnloadWorkItem = nil
     }
 
     /// Esc cancels the active dictation (monitored while HUD is visible).

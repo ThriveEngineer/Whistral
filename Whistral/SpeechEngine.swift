@@ -41,4 +41,12 @@ protocol SpeechEngine: AnyObject {
     func stop()
     func cancel()
     func sendAudio(samples: [Float32])
+    /// Unload the model from memory (idle memory saving). The next
+    /// `load(modelID:)` re-creates it. Engines without an in-memory model
+    /// use the default no-op.
+    func unload()
+}
+
+extension SpeechEngine {
+    func unload() {}
 }

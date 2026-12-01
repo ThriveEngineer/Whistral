@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Opt-in idle model unload** — new setting in Settings → Engine, "Unload
+  speech model after idle" (Off by default; 5/10/15/30/60 min). When no
+  dictation has happened for the chosen time, the speech model is unloaded
+  from GPU/RAM (~4 GB freed on the Voxtral sidecar); the next hotkey press
+  reloads it automatically (~1 s from the local cache). Works for both the
+  MLX sidecar (new `unload` engine command) and the on-device Voz engine.
+
 ## [0.6.1] - 2026-12-01
 
 ### Performance

@@ -93,6 +93,7 @@ final class SettingsStore: ObservableObject {
         static let voiceCommandsEnabled = "voiceCommandsEnabled"
         static let snippetsEnabled = "snippetsEnabled"
         static let snippets = "snippets"
+        static let idleUnloadMinutes = "idleUnloadMinutes"
     }
 
     // MARK: - Values
@@ -154,6 +155,11 @@ final class SettingsStore: ObservableObject {
     /// User-defined snippets, persisted as JSON.
     @Published var snippets: [Snippet] = [] {
         didSet { persistSnippets(); objectWillChange.send() }
+    }
+    /// Minutes of dictation idle time after which the speech model is unloaded
+    /// from memory. 0 = disabled (default).
+    @Published var idleUnloadMinutes: Int = 0 {
+        didSet { defaults.set(idleUnloadMinutes, forKey: Key.idleUnloadMinutes); objectWillChange.send() }
     }
 
     private func persistSnippets() {
@@ -217,6 +223,7 @@ final class SettingsStore: ObservableObject {
         voiceCommandsEnabled = defaults.object(forKey: Key.voiceCommandsEnabled) as? Bool ?? true
         snippetsEnabled = defaults.object(forKey: Key.snippetsEnabled) as? Bool ?? true
         snippets = restoreSnippets()
+        idleUnloadMinutes = defaults.object(forKey: Key.idleUnloadMinutes) as? Int ?? 0
     }
 
     // MARK: - Display
@@ -235,5 +242,10 @@ final class SettingsStore: ObservableObject {
 
     var transcriptionDelayOptions: [Int] {
         [80, 160, 240, 320, 400, 480, 720, 960, 1200, 2400]
+    }
+
+    /// Idle-unload choices: 0 = Off, then minutes.
+    var idleUnloadOptions: [Int] {
+        [0, 5, 10, 15, 30, 60]
     }
 }

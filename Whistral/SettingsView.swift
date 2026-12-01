@@ -536,6 +536,17 @@ private struct EnginePane: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            Section("Memory") {
+                Picker("Unload speech model after idle", selection: $settings.idleUnloadMinutes) {
+                    ForEach(settings.idleUnloadOptions, id: \.self) { minutes in
+                        Text(minutes == 0 ? "Off" : "\(minutes) min").tag(minutes)
+                    }
+                }
+                Text("Frees GPU and memory after the chosen time without dictation. The model reloads automatically (~1 s) on the next dictation.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }

@@ -108,6 +108,17 @@ final class VozEngineClient: SpeechEngine {
         emit(.cancelled(token: token))
     }
 
+    /// Idle unload: drop the in-process model so its memory is freed. The
+    /// next `load(modelID:)` re-creates it from the local cache (fast, the
+    /// weights stay downloaded). Emits .stopped so the app routes the next
+    /// dictation through the reload path.
+    func unload() {
+        loadTask = nil
+        voz = nil
+        live = nil
+        emit(.modelState(.stopped))
+    }
+
     // MARK: - Event emission (always on the main queue, like the sidecar)
 
     private func emit(_ event: EngineEvent) {

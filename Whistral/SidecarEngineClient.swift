@@ -440,6 +440,13 @@ final class SidecarEngineClient: NSObject {
         writeCommand(["cmd": "cancel"])
     }
 
+    /// Ask the engine to drop the loaded model from memory (idle unload).
+    /// The next `load` re-creates it; the engine replies with
+    /// modelState "stopped".
+    func unload() {
+        writeCommand(["cmd": "unload"])
+    }
+
     func transcribeFile(_ path: String) {
         writeCommand(["cmd": "transcribe", "path": path])
     }
@@ -493,6 +500,8 @@ final class SidecarEngineClient: NSObject {
                 return .modelState(.ready(model: obj["model"] as? String ?? modelDefaultName))
             case "error":
                 return .modelState(.error(obj["message"] as? String ?? "Unknown model error"))
+            case "stopped":
+                return .modelState(.stopped)
             default:
                 return nil
             }

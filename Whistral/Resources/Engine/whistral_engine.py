@@ -18,6 +18,7 @@ JSON commands:
     {"cmd": "start",      "delayMs": 480, "token": 42}
     {"cmd": "stop"}
     {"cmd": "cancel"}
+    {"cmd": "unload"}
     {"cmd": "transcribe", "path": "/path/to/audio"}
     {"cmd": "quit"}
 
@@ -25,7 +26,7 @@ Raw audio payloads are float32, mono, 16 kHz, little-endian samples.
 
 Engine -> app (stdout): newline-delimited JSON events
     {"type": "ready"}
-    {"type": "modelState", "state": "downloading|loading|ready|error", ...}
+    {"type": "modelState", "state": "downloading|loading|ready|error|stopped", ...}
     {"type": "sessionStarted", "token": 42}
     {"type": "partial", "index": n, "text": "...", "segmentText": "..."}
     {"type": "segment", "token": 42, "index": n, "text": "..."}
@@ -674,6 +675,27 @@ def handle_command(cmd: dict) -> bool:
         for r in FLUSHING:
             if not r.finished.is_set():
                 r.ctl["cancel"] = True
+
+    elif action == "unload":
+        def _unload():
+            # Never drop the model mid-session: a live runner owns the
+            # model's streams on the worker thread.
+            if RUNNER is not None and RUNNER.active:
+                log("unload ignored: a session is active")
+                return
+            with ENGINE.lock:
+                if ENGINE.model is None:
+                    return
+                ENGINE.model = None
+                ENGINE.sp = None
+                ENGINE.model_id = None
+                mx.clear_cache()
+                emit({"type": "modelState", "state": "stopped"})
+
+        # Runs on the MLX worker thread, serialized behind any in-flight
+        # session job, so the weights are dropped on the same thread (and
+        # GPU streams) that created them.
+        ENGINE.submit(_unload)
 
     elif action == "audio":
         pass  # handled at the frame layer

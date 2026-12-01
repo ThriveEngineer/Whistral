@@ -628,18 +628,18 @@ private struct AboutPane: View {
 
             Divider()
 
-            Text("Whistral is open source and runs entirely on your Mac. Speech recognition uses the Voxtral Mini 4B Realtime model by Mistral AI (Apache-2.0), executed locally with MLX thanks to Awni Hannun's voxmlx. Audio is never recorded to disk or sent anywhere.")
+            Text("Whistral is open source and runs entirely on your Mac. Speech recognition uses Voz by Desert Ant Labs on the Apple Neural Engine by default; the Voxtral Mini 4B Realtime model by Mistral AI (Apache-2.0) remains available as an alternative, executed locally with MLX thanks to Awni Hannun's voxlx. Audio is never recorded to disk or sent anywhere.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             LabeledContent("Model") {
-                Link("Voxtral Mini 4B Realtime",
-                     destination: URL(string: "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602")!)
+                Link("Voz — Neural Engine (default)",
+                     destination: URL(string: "https://huggingface.co/desert-ant-labs/voz")!)
             }
             .font(.callout)
             LabeledContent("Local build") {
-                Link("mlx-community 6-bit (default)",
+                Link("Voxtral Mini 4B Realtime — mlx-community 6-bit (alternative)",
                      destination: URL(string: "https://huggingface.co/mlx-community/Voxtral-Mini-4B-Realtime-6bit")!)
             }
             .font(.callout)
@@ -651,7 +651,7 @@ private struct AboutPane: View {
             Divider()
 
             LabeledContent("Desert Ant Labs") {
-                Link("Voz — speech to text on the Neural Engine (selectable in the Engine tab)",
+                Link("Voz — speech to text on the Neural Engine (the default model)",
                      destination: URL(string: "https://desertant.com/models/voz/")!)
             }
             .font(.callout)

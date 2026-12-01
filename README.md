@@ -90,13 +90,17 @@ The resulting `Whistral.app` bundle will be located under `build/DerivedData/Bui
 
 ## Performance
 
-Measured on one Apple M5 machine with 16 GB of unified memory, running the
-default 6-bit model; numbers come from a local benchmark, so treat them as a
-single data point rather than a promise. The first partial text appears about
-0.7 s after speech starts (the first session of a run takes up to about 0.9 s
-to warm up), and dictation finalizes about 0.6 s after you stop speaking. The
-model loads in about 1 s once cached — a first-ever launch downloads the
-~3.9 GB model first. To rerun the benchmark yourself, see
+The default model is [Voz](https://huggingface.co/desert-ant-labs/voz) by
+Desert Ant Labs (~337 MB), running on-device on the Apple Neural Engine via
+Core ML. The numbers below were measured on one Apple M5 machine with 16 GB of
+unified memory running the Voxtral Mini 4B Realtime 6-bit model (the previous
+default); they come from a local benchmark, so treat them as a single data
+point rather than a promise. With that model, the first partial text appears
+about 0.7 s after speech starts (the first session of a run takes up to about
+0.9 s to warm up), and dictation finalizes about 0.6 s after you stop
+speaking. The model loads in about 1 s once cached — a first-ever launch
+downloads the model first (~337 MB for the default Voz model, ~3.9 GB for the
+Voxtral 6-bit). To rerun the benchmark yourself, see
 [Tests/perf-report.md](Tests/perf-report.md) and `python3 Tests/bench_latency.py`.
 
 ## How it works

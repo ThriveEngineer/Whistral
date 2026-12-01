@@ -59,7 +59,7 @@ enum TextPostProcessor {
         snippetCacheLock.lock()
         defer { snippetCacheLock.unlock() }
         if let cached = snippetRegexCache[word] { return cached }
-        let regex = try? NSRegularExpression(pattern: "(?i)(?<!\\p{L})\\Q\(word)\\E(?!\\p{L})")
+        let regex = try? NSRegularExpression(pattern: "(?i)(?<![\\p{L}\\p{N}])\\Q\(word)\\E(?![\\p{L}\\p{N}])")
         if let regex { snippetRegexCache[word] = regex }
         return regex
     }
@@ -232,7 +232,7 @@ enum TextPostProcessor {
     private static let reCollapseSpaces = try! NSRegularExpression(pattern: "[ \t]{2,}")
     private static let reSpaceBeforePunct = try! NSRegularExpression(pattern: " ([.,!?;:…])")
     private static let reSpaceAfterComma = try! NSRegularExpression(pattern: "([,;:])([\\p{L}])")
-    private static let reSpaceAfterSentence = try! NSRegularExpression(pattern: "([.!?])([\\p{Lu}])")
+    private static let reSpaceAfterSentence = try! NSRegularExpression(pattern: "([.!?])([\\p{Lu}])([\\p{Ll}])")
 
     /// Lightweight rule-based cleanup that runs regardless of LLM correction:
     /// collapse multiple spaces, fix space-before-punctuation, capitalize
@@ -254,10 +254,12 @@ enum TextPostProcessor {
         // Ensure single space after punctuation when it's clearly a missing
         // word boundary: only for , ; : followed by a letter (never touches
         // URLs, emails, decimals which use '.'). For . ! ? only add a space
-        // when followed by an UPPERCASE letter (sentence boundary), so
-        // "example.com" and "3.14" stay intact but "wow!Great" → "wow! Great".
+        // when followed by an UPPERCASE letter that starts a new word (i.e.
+        // is itself followed by a lowercase letter), so "example.com", "3.14"
+        // and all-caps acronyms like "U.S.A" stay intact but "wow!Great" →
+        // "wow! Great".
         result = reSpaceAfterComma.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: "$1 $2")
-        result = reSpaceAfterSentence.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: "$1 $2")
+        result = reSpaceAfterSentence.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: "$1 $2$3")
 
         // Capitalize the first letter of the text and after sentence-ending
         // punctuation + space. Does NOT capitalize after bare newlines (would
@@ -277,13 +279,18 @@ enum TextPostProcessor {
     /// after `. `, `! `, `? ` (sentence-ending punctuation followed by space
     /// and a lowercase letter). Deliberately does NOT capitalize after bare
     /// newlines — that would break URLs and hard-wrapped lines.
+    ///
+    /// A word start is only capitalized when its SECOND character is lowercase
+    /// (or the word has no second character), so brand names like "iPhone"
+    /// (second char uppercase) stay intact while "hello" → "Hello" and the
+    /// single letter "i" → "I" still work.
     private static func capitalizeSentences(_ text: String) -> String {
         guard !text.isEmpty else { return text }
         var chars = Array(text)
         var capitalizeNext = true
         var i = 0
         while i < chars.count {
-            if capitalizeNext, chars[i].isLowercase {
+            if capitalizeNext, chars[i].isLowercase, shouldCapitalizeWordStart(chars, i) {
                 chars[i] = String(chars[i]).uppercased().first ?? chars[i]
                 capitalizeNext = false
                 i += 1
@@ -299,5 +306,13 @@ enum TextPostProcessor {
             }
         }
         return String(chars)
+    }
+
+    /// Whether the word starting at `index` should be capitalized: yes when it
+    /// has no second character (single-letter word like "i") or when its
+    /// second character is lowercase ("hello"); no for camelCase brand names
+    /// like "iPhone" whose second character is uppercase.
+    private static func shouldCapitalizeWordStart(_ chars: [Character], _ index: Int) -> Bool {
+        index + 1 >= chars.count || chars[index + 1].isLowercase
     }
 }

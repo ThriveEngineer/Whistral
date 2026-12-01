@@ -75,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         OnboardingWindowController.shared.show(reopenAsGuide: true)
     }
 
+    @objc func openHistory(_ sender: NSMenuItem) {
+        HistoryWindowController.shared.show()
+    }
+
     @objc func copyTranscript(_ sender: NSMenuItem) {
         guard let text = sender.representedObject as? String, !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
@@ -141,6 +145,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
+        let searchItem = NSMenuItem(title: "Search Transcripts…",
+                                    action: #selector(openHistory(_:)),
+                                    keyEquivalent: "")
+        searchItem.target = self
+        searchItem.image = NSImage(systemSymbolName: "magnifyingglass",
+                                   accessibilityDescription: "Search transcripts")
+        menu.addItem(searchItem)
+
         let transcripts = NSMenuItem(title: "Recent Transcripts", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         if model.recentTranscripts.isEmpty {
@@ -148,7 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             emptyItem.isEnabled = false
             submenu.addItem(emptyItem)
         } else {
-            for text in model.recentTranscripts {
+            // Quick-copy shortcuts: latest 10 only (full history is searchable
+            // via "Search Transcripts…").
+            for text in model.recentTranscripts.prefix(10) {
                 let preview = text.count > 64 ? String(text.prefix(64)) + "…" : text
                 let transcriptItem = NSMenuItem(title: preview,
                                                 action: #selector(copyTranscript(_:)),

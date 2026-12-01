@@ -95,7 +95,11 @@ final class SettingsStore: ObservableObject {
         static let snippets = "snippets"
         static let idleUnloadMinutes = "idleUnloadMinutes"
         static let lastSeenVersion = "lastSeenVersion"
+        static let transcriptHistory = "transcriptHistory"
     }
+
+    /// Maximum number of transcripts kept in the persisted history.
+    static let historyLimit = 100
 
     // MARK: - Values
 
@@ -181,6 +185,25 @@ final class SettingsStore: ObservableObject {
             return []
         }
         return decoded
+    }
+
+    // MARK: - Transcript history
+
+    /// Persisted transcript history (newest first), capped at `historyLimit`.
+    func loadHistory() -> [String] {
+        guard let data = defaults.data(forKey: Key.transcriptHistory),
+              let decoded = try? JSONDecoder().decode([String].self, from: data) else {
+            return []
+        }
+        return Array(decoded.prefix(SettingsStore.historyLimit))
+    }
+
+    /// Saves the transcript history as JSON, capped at `historyLimit` entries.
+    func saveHistory(_ history: [String]) {
+        let capped = Array(history.prefix(SettingsStore.historyLimit))
+        if let data = try? JSONEncoder().encode(capped) {
+            defaults.set(data, forKey: Key.transcriptHistory)
+        }
     }
 
     func applyVoxtralMode(_ mode: VoxtralMode) {

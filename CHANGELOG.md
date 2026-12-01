@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a new version, a short sheet highlights the release's key changes. It is
   purely informational, shown once per version, and skipped on the very first
   launch (where the onboarding flow covers it).
+- **Searchable dictation history** — the in-memory list of recent transcripts
+  (capped at 10) is now a persisted history of the last 100 transcripts, saved
+  to UserDefaults as JSON and restored across launches. A new "Search
+  Transcripts…" item in the menu bar opens a window with a live-searchable list
+  of all 100 entries; clicking a row copies it to the clipboard. The existing
+  "Recent Transcripts" submenu still shows the latest 10 as quick-copy
+  shortcuts.
 - **Opt-in idle model unload** — new setting in Settings → Engine, "Unload
   speech model after idle" (Off by default; 5/10/15/30/60 min). When no
   dictation has happened for the chosen time, the speech model is unloaded

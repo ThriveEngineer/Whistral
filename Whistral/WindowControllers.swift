@@ -45,6 +45,40 @@ final class OnboardingWindowController {
 }
 
 @MainActor
+final class WhatsNewWindowController {
+
+    static let shared = WhatsNewWindowController()
+
+    private var window: NSWindow?
+
+    func show(version: String) {
+        if window == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "What's new in v\(version)"
+            window.contentView = NSHostingView(rootView: WhatsNewView(version: version))
+            window.center()
+            window.isReleasedWhenClosed = false
+            window.tabbingMode = .disallowed
+            self.window = window
+        }
+        window?.makeKeyAndOrderFront(nil)
+        // Activate the app so the window comes frontmost even though the
+        // app is an .accessory (menu-bar) app.
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.unhide(nil)
+    }
+
+    func close() {
+        window?.performClose(nil)
+    }
+}
+
+@MainActor
 final class SettingsWindowController {
 
     static let shared = SettingsWindowController()

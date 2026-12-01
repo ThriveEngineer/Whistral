@@ -29,6 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             OnboardingWindowController.shared.show()
         }
 
+        // After an update, show the "What's new" sheet once per version.
+        // Skipped on the very first launch (lastSeenVersion is empty) —
+        // the onboarding flow covers that case.
+        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let lastSeenVersion = model.settings.lastSeenVersion
+        if !lastSeenVersion.isEmpty && lastSeenVersion != currentVersion {
+            WhatsNewWindowController.shared.show(version: currentVersion)
+        }
+        model.settings.lastSeenVersion = currentVersion
+
         // Mirror dictation state in the menu bar icon.
         model.transcriber.$phase
             .receive(on: RunLoop.main)

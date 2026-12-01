@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **"What's new" sheet after updates** — on the first launch after updating
+  to a new version, a short sheet highlights the release's key changes. It is
+  purely informational, shown once per version, and skipped on the very first
+  launch (where the onboarding flow covers it).
 - **Opt-in idle model unload** — new setting in Settings → Engine, "Unload
   speech model after idle" (Off by default; 5/10/15/30/60 min). When no
   dictation has happened for the chosen time, the speech model is unloaded

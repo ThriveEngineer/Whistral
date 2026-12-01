@@ -94,6 +94,7 @@ final class SettingsStore: ObservableObject {
         static let snippetsEnabled = "snippetsEnabled"
         static let snippets = "snippets"
         static let idleUnloadMinutes = "idleUnloadMinutes"
+        static let lastSeenVersion = "lastSeenVersion"
     }
 
     // MARK: - Values
@@ -161,6 +162,11 @@ final class SettingsStore: ObservableObject {
     @Published var idleUnloadMinutes: Int = 0 {
         didSet { defaults.set(idleUnloadMinutes, forKey: Key.idleUnloadMinutes); objectWillChange.send() }
     }
+    /// Last app version the user has seen (drives the "What's new" sheet).
+    /// Empty on the very first launch.
+    @Published var lastSeenVersion: String = "" {
+        didSet { defaults.set(lastSeenVersion, forKey: Key.lastSeenVersion); objectWillChange.send() }
+    }
 
     private func persistSnippets() {
         let encoder = JSONEncoder()
@@ -224,6 +230,7 @@ final class SettingsStore: ObservableObject {
         snippetsEnabled = defaults.object(forKey: Key.snippetsEnabled) as? Bool ?? true
         snippets = restoreSnippets()
         idleUnloadMinutes = defaults.object(forKey: Key.idleUnloadMinutes) as? Int ?? 0
+        lastSeenVersion = defaults.string(forKey: Key.lastSeenVersion) ?? ""
     }
 
     // MARK: - Display

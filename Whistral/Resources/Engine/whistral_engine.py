@@ -70,8 +70,10 @@ _tty_lock = threading.Lock()
 def emit(obj: dict) -> None:
     line = json.dumps(obj, ensure_ascii=False)
     with _tty_lock:
+        # The engine is spawned with -u / PYTHONUNBUFFERED=1, so stdout is
+        # already unbuffered — an explicit flush() per event is a redundant
+        # syscall. write() alone is sufficient and delivers immediately.
         sys.stdout.write(line + "\n")
-        sys.stdout.flush()
 
 
 def log(message: str) -> None:
@@ -211,7 +213,10 @@ class VoxtralStream:
                     "text": " ".join([s for s in self.session_segments + [self.segment_text] if s]),
                 })
 
-            if i > 0 and i % 256 == 0:
+            # Clear the Metal allocator cache every 256 decoded tokens using
+            # the GLOBAL token count — the per-call loop index `i` resets each
+            # pump() call and never reaches 256 during streaming.
+            if (self.n_total_decoded + i) > 0 and (self.n_total_decoded + i) % 256 == 0:
                 mx.clear_cache()
 
             self.y = next_y
@@ -465,21 +470,27 @@ class Engine:
                         raise SessionKilled()
                     if ctl.get("flush"):
                         break
-                    got = False
+                    # Block on the audio queue with a timeout instead of
+                    # busy-polling at 100 Hz: wakes immediately when audio
+                    # arrives (removes up to 10 ms of per-cycle latency) and
+                    # still wakes at least every 50 ms to poll ctl flags.
                     try:
-                        while True:
+                        chunk = audio_q.get(timeout=0.05)
+                        if chunk is None:
+                            right_pad_pending = True
+                        else:
+                            stream.append_audio(chunk)
+                        # Drain any remaining queued audio without blocking.
+                        while not right_pad_pending:
                             chunk = audio_q.get_nowait()
-                            if chunk is None:  # end-of-audio marker
+                            if chunk is None:
                                 right_pad_pending = True
                             else:
                                 stream.append_audio(chunk)
-                            got = True
                     except queue.Empty:
                         pass
                     if right_pad_pending:
                         break
-                    if not got:
-                        time.sleep(0.01)
                     # advance decoding
                     try:
                         if stream.pump():

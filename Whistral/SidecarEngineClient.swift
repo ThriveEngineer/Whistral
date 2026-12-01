@@ -49,7 +49,6 @@ final class SidecarEngineClient: NSObject {
     // them and cannot race the main-thread terminate().
     private var stdinHandle: FileHandle?
     private let writeLock = NSLock()
-    private let stdoutQueue = DispatchQueue(label: "app.whistral.engine.stdout")
     private let writeQueue = DispatchQueue(label: "app.whistral.engine.stdin")
     private var isEngineAlive = false
     private var isBootstrapping = false
@@ -272,40 +271,51 @@ final class SidecarEngineClient: NSObject {
             }
         }
 
-        // Read stdout line-by-line (JSON events).
-        stdoutQueue.async { [weak self, stdoutPipe] in
-            let handle = stdoutPipe.fileHandleForReading
-            var buffer = Data()
-            // Cap to guard against a malformed/oversized line without a
-            // newline growing the buffer unbounded.
-            let maxBufferSize = 1 << 20 // 1 MB
-            while true {
-                let data = handle.availableData
-                if data.isEmpty { break }
-                buffer.append(data)
-                // Split complete lines
-                while let nl = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-                    let lineData = buffer[buffer.startIndex..<nl]
-                    buffer.removeSubrange(buffer.startIndex...nl)
-                    if let line = String(data: Data(lineData), encoding: .utf8)?.trimmingCharacters(in: .whitespaces),
-                       !line.isEmpty,
-                       let event = Self.parseEvent(line) {
-                        DispatchQueue.main.async { [weak self] in
-                            guard let self else { return }
-                            // The engine proving healthy clears the crash
-                            // backoff for the next crash cycle.
-                            if case .modelState(.ready) = event {
-                                self.crashRestartCount = 0
-                            }
-                            self.delegate?.speechEngine(self, didReceiveEvent: event)
+        // Read stdout line-by-line (JSON events) via readabilityHandler —
+        // event-driven instead of busy-spinning on availableData, which
+        // returns immediately (empty) when no bytes are ready and burns CPU.
+        let stdoutHandle = stdoutPipe.fileHandleForReading
+        var buffer = Data()
+        // Cap to guard against a malformed/oversized line without a
+        // newline growing the buffer unbounded.
+        let maxBufferSize = 1 << 20 // 1 MB
+        stdoutHandle.readabilityHandler = { [weak self, weak stdoutHandle] handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                // EOF: engine closed the pipe.
+                stdoutHandle?.readabilityHandler = nil
+                return
+            }
+            buffer.append(data)
+            // Split complete lines using a cursor to avoid O(n²) removeSubrange.
+            var start = buffer.startIndex
+            while start < buffer.endIndex,
+                  let rel = buffer[start...].firstIndex(of: UInt8(ascii: "\n")) {
+                let nl = rel
+                let lineData = buffer[start..<nl]
+                start = buffer.index(after: nl)
+                if let line = String(data: Data(lineData), encoding: .utf8)?.trimmingCharacters(in: .whitespaces),
+                   !line.isEmpty,
+                   let event = Self.parseEvent(line) {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        // The engine proving healthy clears the crash
+                        // backoff for the next crash cycle.
+                        if case .modelState(.ready) = event {
+                            self.crashRestartCount = 0
                         }
+                        self.delegate?.speechEngine(self, didReceiveEvent: event)
                     }
                 }
-                // If no newline was found and the buffer exceeds the cap,
-                // drop the excess to prevent unbounded growth.
-                if buffer.count > maxBufferSize {
-                    buffer.removeSubrange(buffer.startIndex..<buffer.index(buffer.startIndex, offsetBy: buffer.count - maxBufferSize))
-                }
+            }
+            // Compact the buffer: drop consumed bytes, keep the remainder.
+            if start > buffer.startIndex {
+                buffer.removeSubrange(buffer.startIndex..<start)
+            }
+            // If no newline was found and the buffer exceeds the cap,
+            // drop the excess to prevent unbounded growth.
+            if buffer.count > maxBufferSize {
+                buffer.removeSubrange(buffer.startIndex..<buffer.index(buffer.startIndex, offsetBy: buffer.count - maxBufferSize))
             }
         }
 

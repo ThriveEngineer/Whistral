@@ -48,6 +48,22 @@ enum TextPostProcessor {
 
     // MARK: - 1. Snippet expansion
 
+    /// Cache of compiled snippet regexes, keyed by abbreviation. Compiling an
+    /// NSRegularExpression costs ~50–200 µs; with N snippets that was N
+    /// compilations per transcript on the main thread. Cached once, reused
+    /// forever (abbreviations are immutable per key).
+    private static var snippetRegexCache: [String: NSRegularExpression] = [:]
+    private static let snippetCacheLock = NSLock()
+
+    private static func snippetRegex(for word: String) -> NSRegularExpression? {
+        snippetCacheLock.lock()
+        defer { snippetCacheLock.unlock() }
+        if let cached = snippetRegexCache[word] { return cached }
+        let regex = try? NSRegularExpression(pattern: "(?i)(?<!\\p{L})\\Q\(word)\\E(?!\\p{L})")
+        if let regex { snippetRegexCache[word] = regex }
+        return regex
+    }
+
     /// Replaces whole-word occurrences of each snippet's abbreviation with its
     /// expansion. Matching is case-insensitive on the abbreviation but preserves
     /// the case pattern of the matched text when the abbreviation was typed in
@@ -67,7 +83,7 @@ enum TextPostProcessor {
     /// Replaces whole-word, case-insensitive matches of `word` in `text` with
     /// `replacement`, preserving the case pattern of the matched text.
     private static func replaceWholeWord(_ text: String, word: String, with replacement: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: "(?i)(?<!\\p{L})\\Q\(word)\\E(?!\\p{L})") else {
+        guard let regex = snippetRegex(for: word) else {
             return text
         }
         let nsText = text as NSString
@@ -98,13 +114,21 @@ enum TextPostProcessor {
 
     // MARK: - 2. Voice formatting commands
 
-    /// A spoken command phrase mapped to the text it should produce.
-    private struct VoiceCommand {
-        let phrases: [String]   // lowercase, matched case-insensitively as whole phrases
-        let replacement: String // inserted in place of the command phrase
-        /// If true, consume one space before the phrase (for closing markers).
+    /// A spoken command phrase mapped to its pre-compiled regex and replacement.
+    /// Regexes are compiled ONCE at type initialization — previously every
+    /// phrase recompiled its NSRegularExpression on every transcript (~89
+    /// compilations × 50–200 µs each ≈ 5–20 ms per 5k-char transcript on the
+    /// main thread).
+    private struct CompiledVoiceCommand {
+        let regex: NSRegularExpression
+        let replacement: String
+    }
+
+    /// A raw command definition before regex compilation.
+    private struct VoiceCommandDef {
+        let phrases: [String]
+        let replacement: String
         let consumeLeadingSpace: Bool
-        /// If true, consume one space after the phrase (for opening markers).
         let consumeTrailingSpace: Bool
 
         init(phrases: [String], replacement: String, consumeLeadingSpace: Bool = false, consumeTrailingSpace: Bool = false) {
@@ -115,91 +139,100 @@ enum TextPostProcessor {
         }
     }
 
+    private static func compileVoiceCommands(_ defs: [VoiceCommandDef]) -> [CompiledVoiceCommand] {
+        var compiled: [CompiledVoiceCommand] = []
+        compiled.reserveCapacity(defs.reduce(0) { $0 + $1.phrases.count })
+        for def in defs {
+            for phrase in def.phrases {
+                let escaped = NSRegularExpression.escapedPattern(for: phrase)
+                var pattern = "(?i)"
+                if def.consumeLeadingSpace { pattern += " ?" }
+                pattern += "(?<![\\p{L}-])\(escaped)(?![\\p{L}-])"
+                if def.consumeTrailingSpace { pattern += " ?" }
+                if let regex = try? NSRegularExpression(pattern: pattern) {
+                    compiled.append(CompiledVoiceCommand(regex: regex, replacement: def.replacement))
+                }
+            }
+        }
+        return compiled
+    }
+
     /// Voice commands in English and German. Phrases are matched as whole
     /// word-boundary, case-insensitive substrings. Longer phrases must come
     /// first so they win over shorter overlapping ones (e.g. "new paragraph"
     /// before "paragraph").
-    private static let voiceCommands: [VoiceCommand] = [
+    private static let voiceCommandDefs: [VoiceCommandDef] = [
         // ── Structure (EN) ──
-        VoiceCommand(phrases: ["new paragraph", "new para", "paragraph break", "neuer absatz", "neuer paragraph"], replacement: "\n\n"),
-        VoiceCommand(phrases: ["new line", "line break", "neue zeile"], replacement: "\n"),
-        VoiceCommand(phrases: ["bullet list", "bulleted list", "start bullet list", "bullet points", "aufzählung", "punktliste"], replacement: "\n• "),
-        VoiceCommand(phrases: ["new bullet", "next bullet", "bullet point", "new item", "next item", "neuer punkt", "nächster punkt", "aufzählungspunkt"], replacement: "\n• "),
-        VoiceCommand(phrases: ["end list", "end bullet list", "end bullets", "liste beenden"], replacement: "\n"),
+        VoiceCommandDef(phrases: ["new paragraph", "new para", "paragraph break", "neuer absatz", "neuer paragraph"], replacement: "\n\n"),
+        VoiceCommandDef(phrases: ["new line", "line break", "neue zeile"], replacement: "\n"),
+        VoiceCommandDef(phrases: ["bullet list", "bulleted list", "start bullet list", "bullet points", "aufzählung", "punktliste"], replacement: "\n• "),
+        VoiceCommandDef(phrases: ["new bullet", "next bullet", "bullet point", "new item", "next item", "neuer punkt", "nächster punkt", "aufzählungspunkt"], replacement: "\n• "),
+        VoiceCommandDef(phrases: ["end list", "end bullet list", "end bullets", "liste beenden"], replacement: "\n"),
         // ── Punctuation (EN) ──
-        VoiceCommand(phrases: ["full stop", "period"], replacement: "."),
-        VoiceCommand(phrases: ["comma"], replacement: ","),
-        VoiceCommand(phrases: ["question mark"], replacement: "?"),
-        VoiceCommand(phrases: ["exclamation mark", "exclamation point"], replacement: "!"),
-        VoiceCommand(phrases: ["colon"], replacement: ":"),
-        VoiceCommand(phrases: ["semicolon"], replacement: ";"),
-        VoiceCommand(phrases: ["dash", "hyphen", "minus sign"], replacement: " – "),
-        VoiceCommand(phrases: ["ellipsis", "three dots"], replacement: "…"),
-        VoiceCommand(phrases: ["open quote", "opening quote"], replacement: "\""),
-        VoiceCommand(phrases: ["close quote", "closing quote", "end quote"], replacement: "\""),
-        VoiceCommand(phrases: ["open parenthesis", "open paren", "opening parenthesis"], replacement: "("),
-        VoiceCommand(phrases: ["close parenthesis", "close paren", "closing parenthesis"], replacement: ")"),
-        VoiceCommand(phrases: ["open bracket", "opening bracket"], replacement: "["),
-        VoiceCommand(phrases: ["close bracket", "closing bracket"], replacement: "]"),
+        VoiceCommandDef(phrases: ["full stop", "period"], replacement: "."),
+        VoiceCommandDef(phrases: ["comma"], replacement: ","),
+        VoiceCommandDef(phrases: ["question mark"], replacement: "?"),
+        VoiceCommandDef(phrases: ["exclamation mark", "exclamation point"], replacement: "!"),
+        VoiceCommandDef(phrases: ["colon"], replacement: ":"),
+        VoiceCommandDef(phrases: ["semicolon"], replacement: ";"),
+        VoiceCommandDef(phrases: ["dash", "hyphen", "minus sign"], replacement: " – "),
+        VoiceCommandDef(phrases: ["ellipsis", "three dots"], replacement: "…"),
+        VoiceCommandDef(phrases: ["open quote", "opening quote"], replacement: "\""),
+        VoiceCommandDef(phrases: ["close quote", "closing quote", "end quote"], replacement: "\""),
+        VoiceCommandDef(phrases: ["open parenthesis", "open paren", "opening parenthesis"], replacement: "("),
+        VoiceCommandDef(phrases: ["close parenthesis", "close paren", "closing parenthesis"], replacement: ")"),
+        VoiceCommandDef(phrases: ["open bracket", "opening bracket"], replacement: "["),
+        VoiceCommandDef(phrases: ["close bracket", "closing bracket"], replacement: "]"),
         // ── Punctuation (DE) ──
-        VoiceCommand(phrases: ["komma"], replacement: ","),
-        VoiceCommand(phrases: ["fragezeichen"], replacement: "?"),
-        VoiceCommand(phrases: ["ausrufezeichen"], replacement: "!"),
-        VoiceCommand(phrases: ["doppelpunkt"], replacement: ":"),
-        VoiceCommand(phrases: ["semikolon"], replacement: ";"),
-        VoiceCommand(phrases: ["bindestrich"], replacement: "-"),
-        VoiceCommand(phrases: ["punkt am ende", "schluss punkt"], replacement: "."),
-        VoiceCommand(phrases: ["gedankenstrich"], replacement: " – "),
-        VoiceCommand(phrases: ["auslassungspunkte", "drei punkte"], replacement: "…"),
-        VoiceCommand(phrases: ["anführungszeichen auf", "quote auf"], replacement: "\""),
-        VoiceCommand(phrases: ["anführungszeichen zu", "quote zu"], replacement: "\""),
-        VoiceCommand(phrases: ["klammer auf"], replacement: "("),
-        VoiceCommand(phrases: ["klammer zu"], replacement: ")"),
+        VoiceCommandDef(phrases: ["komma"], replacement: ","),
+        VoiceCommandDef(phrases: ["fragezeichen"], replacement: "?"),
+        VoiceCommandDef(phrases: ["ausrufezeichen"], replacement: "!"),
+        VoiceCommandDef(phrases: ["doppelpunkt"], replacement: ":"),
+        VoiceCommandDef(phrases: ["semikolon"], replacement: ";"),
+        VoiceCommandDef(phrases: ["bindestrich"], replacement: "-"),
+        VoiceCommandDef(phrases: ["punkt am ende", "schluss punkt"], replacement: "."),
+        VoiceCommandDef(phrases: ["gedankenstrich"], replacement: " – "),
+        VoiceCommandDef(phrases: ["auslassungspunkte", "drei punkte"], replacement: "…"),
+        VoiceCommandDef(phrases: ["anführungszeichen auf", "quote auf"], replacement: "\""),
+        VoiceCommandDef(phrases: ["anführungszeichen zu", "quote zu"], replacement: "\""),
+        VoiceCommandDef(phrases: ["klammer auf"], replacement: "("),
+        VoiceCommandDef(phrases: ["klammer zu"], replacement: ")"),
         // ── Case / style (EN) ── — markdown bold, works in many modern apps
-        VoiceCommand(phrases: ["make it bold", "bold that", "make that bold"], replacement: "**", consumeTrailingSpace: true),
-        VoiceCommand(phrases: ["end bold", "stop bold"], replacement: "**", consumeLeadingSpace: true),
-        VoiceCommand(phrases: ["make it italic", "italicize that", "make that italic"], replacement: "*", consumeTrailingSpace: true),
-        VoiceCommand(phrases: ["end italic", "stop italic"], replacement: "*", consumeLeadingSpace: true),
+        VoiceCommandDef(phrases: ["make it bold", "bold that", "make that bold"], replacement: "**", consumeTrailingSpace: true),
+        VoiceCommandDef(phrases: ["end bold", "stop bold"], replacement: "**", consumeLeadingSpace: true),
+        VoiceCommandDef(phrases: ["make it italic", "italicize that", "make that italic"], replacement: "*", consumeTrailingSpace: true),
+        VoiceCommandDef(phrases: ["end italic", "stop italic"], replacement: "*", consumeLeadingSpace: true),
         // ── Case / style (DE) ──
-        VoiceCommand(phrases: ["fett", "mach das fett"], replacement: "**", consumeTrailingSpace: true),
-        VoiceCommand(phrases: ["nicht mehr fett", "fett aus"], replacement: "**", consumeLeadingSpace: true),
-        VoiceCommand(phrases: ["kursiv", "mach das kursiv"], replacement: "*", consumeTrailingSpace: true),
-        VoiceCommand(phrases: ["nicht mehr kursiv", "kursiv aus"], replacement: "*", consumeLeadingSpace: true),
+        VoiceCommandDef(phrases: ["fett", "mach das fett"], replacement: "**", consumeTrailingSpace: true),
+        VoiceCommandDef(phrases: ["nicht mehr fett", "fett aus"], replacement: "**", consumeLeadingSpace: true),
+        VoiceCommandDef(phrases: ["kursiv", "mach das kursiv"], replacement: "*", consumeTrailingSpace: true),
+        VoiceCommandDef(phrases: ["nicht mehr kursiv", "kursiv aus"], replacement: "*", consumeLeadingSpace: true),
     ]
+
+    /// Pre-compiled voice command regexes, built once at type init.
+    private static let compiledVoiceCommands: [CompiledVoiceCommand] = compileVoiceCommands(voiceCommandDefs)
 
     /// Applies voice formatting commands: finds spoken command phrases in the
     /// transcript and replaces them with the corresponding formatting text.
+    /// Uses pre-compiled regexes — no per-call compilation.
     static func applyVoiceCommands(_ text: String) -> String {
         var result = text
-        for command in voiceCommands {
-            for phrase in command.phrases {
-                result = replacePhrase(result, phrase: phrase, replacement: command.replacement,
-                                       consumeLeadingSpace: command.consumeLeadingSpace,
-                                       consumeTrailingSpace: command.consumeTrailingSpace)
-            }
+        for command in compiledVoiceCommands {
+            let nsRange = NSRange(location: 0, length: (result as NSString).length)
+            result = command.regex.stringByReplacingMatches(in: result, range: nsRange, withTemplate: command.replacement)
         }
         // Clean up double spaces left where a command was removed between words.
         result = result.replacingOccurrences(of: "  ", with: " ")
         return result
     }
 
-    /// Replaces whole-word, case-insensitive occurrences of `phrase` in `text`.
-    /// Word boundaries exclude letters AND hyphens so "comma-separated" or
-    /// "dot-matrix" don't false-match. `consumeLeadingSpace` /
-    /// `consumeTrailingSpace` eat one adjacent space so inline markers (e.g.
-    /// `**`) hug the text they wrap.
-    private static func replacePhrase(_ text: String, phrase: String, replacement: String,
-                                      consumeLeadingSpace: Bool = false, consumeTrailingSpace: Bool = false) -> String {
-        let escaped = NSRegularExpression.escapedPattern(for: phrase)
-        var pattern = "(?i)"
-        if consumeLeadingSpace { pattern += " ?" }
-        pattern += "(?<![\\p{L}-])\(escaped)(?![\\p{L}-])"
-        if consumeTrailingSpace { pattern += " ?" }
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-        return regex.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: replacement)
-    }
-
     // MARK: - 3. Polish
+
+    /// Pre-compiled regexes for the polish pass (compiled once, reused).
+    private static let reCollapseSpaces = try! NSRegularExpression(pattern: "[ \t]{2,}")
+    private static let reSpaceBeforePunct = try! NSRegularExpression(pattern: " ([.,!?;:…])")
+    private static let reSpaceAfterComma = try! NSRegularExpression(pattern: "([,;:])([\\p{L}])")
+    private static let reSpaceAfterSentence = try! NSRegularExpression(pattern: "([.!?])([\\p{Lu}])")
 
     /// Lightweight rule-based cleanup that runs regardless of LLM correction:
     /// collapse multiple spaces, fix space-before-punctuation, capitalize
@@ -213,18 +246,18 @@ enum TextPostProcessor {
         }
 
         // Collapse multiple spaces (but not newlines) to one.
-        result = result.replacingOccurrences(of: "[ \t]{2,}", with: " ", options: .regularExpression)
+        result = reCollapseSpaces.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: " ")
 
         // Remove space before punctuation.
-        result = result.replacingOccurrences(of: " ([.,!?;:…])", with: "$1", options: .regularExpression)
+        result = reSpaceBeforePunct.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: "$1")
 
         // Ensure single space after punctuation when it's clearly a missing
         // word boundary: only for , ; : followed by a letter (never touches
         // URLs, emails, decimals which use '.'). For . ! ? only add a space
         // when followed by an UPPERCASE letter (sentence boundary), so
         // "example.com" and "3.14" stay intact but "wow!Great" → "wow! Great".
-        result = result.replacingOccurrences(of: "([,;:])([\\p{L}])", with: "$1 $2", options: .regularExpression)
-        result = result.replacingOccurrences(of: "([.!?])([\\p{Lu}])", with: "$1 $2", options: .regularExpression)
+        result = reSpaceAfterComma.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: "$1 $2")
+        result = reSpaceAfterSentence.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length), withTemplate: "$1 $2")
 
         // Capitalize the first letter of the text and after sentence-ending
         // punctuation + space. Does NOT capitalize after bare newlines (would

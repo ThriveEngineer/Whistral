@@ -99,28 +99,40 @@ final class PermissionMonitor: ObservableObject {
         schedulePoll(after: Self.activePollInterval)
     }
 
+    /// Dedicated background queue for permission polling — the system calls
+    /// (AXIsProcessTrusted, IOHIDCheckAccess, AVCaptureDevice.authorizationStatus)
+    /// can each take a few ms and should not run on the main run loop.
+    private let pollQueue = DispatchQueue(label: "app.whistral.permission-poll")
+
     private func schedulePoll(after interval: TimeInterval) {
         timer = Timer.publish(every: interval, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self else { return }
-                let newMic = Permissions.microphone
-                let newAX = Permissions.accessibility
-                let newInputMonitoring = Permissions.inputMonitoring
-                if newMic != self.microphone { self.objectWillChange.send(); self.microphone = newMic }
-                if newAX != self.accessibility { self.objectWillChange.send(); self.accessibility = newAX }
-                if newInputMonitoring != self.inputMonitoring {
-                    self.objectWillChange.send()
-                    self.inputMonitoring = newInputMonitoring
-                }
-                // Back off to the idle interval once everything is granted;
-                // speed back up if any permission is later revoked.
-                let allGranted = newMic == .granted && newAX == .granted && newInputMonitoring == .granted
-                let target = allGranted ? Self.idlePollInterval : Self.activePollInterval
-                if interval != target {
-                    self.timer?.cancel()
-                    self.timer = nil
-                    self.schedulePoll(after: target)
+                // Do the (potentially slow) system API calls off the main thread.
+                self.pollQueue.async { [weak self] in
+                    guard let self else { return }
+                    let newMic = Permissions.microphone
+                    let newAX = Permissions.accessibility
+                    let newInputMonitoring = Permissions.inputMonitoring
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        if newMic != self.microphone { self.objectWillChange.send(); self.microphone = newMic }
+                        if newAX != self.accessibility { self.objectWillChange.send(); self.accessibility = newAX }
+                        if newInputMonitoring != self.inputMonitoring {
+                            self.objectWillChange.send()
+                            self.inputMonitoring = newInputMonitoring
+                        }
+                        // Back off to the idle interval once everything is granted;
+                        // speed back up if any permission is later revoked.
+                        let allGranted = newMic == .granted && newAX == .granted && newInputMonitoring == .granted
+                        let target = allGranted ? Self.idlePollInterval : Self.activePollInterval
+                        if interval != target {
+                            self.timer?.cancel()
+                            self.timer = nil
+                            self.schedulePoll(after: target)
+                        }
+                    }
                 }
             }
     }

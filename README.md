@@ -44,7 +44,7 @@ brew upgrade --cask whistral
 
 Download the pre-built, notarized release archive directly:
 
-1. Download **[Whistral-0.5.0.zip](https://github.com/ThriveEngineer/Whistral/releases/latest/download/Whistral-0.5.0.zip)** from [GitHub Releases](https://github.com/ThriveEngineer/Whistral/releases/latest).
+1. Download **[Whistral-0.6.0.zip](https://github.com/ThriveEngineer/Whistral/releases/latest/download/Whistral-0.6.0.zip)** from [GitHub Releases](https://github.com/ThriveEngineer/Whistral/releases/latest).
 2. Unpack the zip archive and drag `Whistral.app` into your `/Applications` folder.
 3. Launch Whistral. *(Because the app is officially signed with an Apple Developer ID and notarized by Apple's Notary Service, Gatekeeper allows it to launch immediately with zero security blocks).*
 
@@ -72,6 +72,9 @@ The resulting `Whistral.app` bundle will be located under `build/DerivedData/Bui
   - ⏳ **Transcribing:** smooth CoreAnimation loading spinner (dead-centered).
   - 🧹 **Cleaning:** dedicated broom clean-up indicator during Apple Intelligence self-correction.
 - **Multilingual Smart Correction & Cross-Sentence Resolution** — uses Apple's on-device Foundation Model to eliminate fillers (*uh*, *um*, *like* / *äh*, *ähm* / *eh*, *este* / *يعني*), accurately resolve cross-sentence self-corrections (e.g. *"meet at 10, sorry I meant 11am"* → *"meet at 11am"*, *"Können wir uns morgen treffen? Nein warte, übermorgen"* → *"Können wir uns übermorgen treffen?"*), while preserving real intent (apologies, additions, and intentional phrasing).
+- **Voice formatting commands** — just say *"new paragraph"*, *"bullet list"*, *"comma"*, *"question mark"*, *"make it bold"*, etc. while dictating and they're converted to formatting before insertion. English and German commands supported (*"neuer Absatz"*, *"Komma"*, *"fett"*, …). Bold/italic use markdown, rendered in apps that support it.
+- **Snippets / text expansion** — define abbreviation → expansion pairs in Settings → Text (e.g. *"sig"* → your full signature). Whole-word matching with case preservation: *"SIG"* expands in ALL CAPS, *"Sig"* in Title Case.
+- **Automatic text polish** — every transcript gets rule-based cleanup: collapsed double spaces, fixed punctuation spacing, capitalized sentences. URLs, emails, and decimals are preserved.
 - **Speed vs. Quality presets** — choose between Speed (Fast) and Quality (Accurate) for both speech recognition lookahead and LLM post-processing.
 - **In-app update checking** — automatically detects new releases via GitHub Releases in the background, surfacing a one-click download button in the menu bar and Settings.
 - **Completely local & private** — speech recognition (Voz on the Neural Engine, or Voxtral on MLX) and smart correction (Apple Foundation Model) run 100% on your Mac; audio is never uploaded.
@@ -115,6 +118,10 @@ model loads in about 1 s once cached — a first-ever launch downloads the
   removes spoken disfluencies, filler words, and resolves self-corrections
   (e.g., *"10am, sorry I meant 11am"* → *"11am"*). The model session is prewarmed
   in the background while you speak for minimal turn-around latency.
+- The cleaned transcript then passes through a **post-processing pipeline**:
+  snippet expansion (e.g. *"sig"* → full signature) → voice formatting commands
+  (*"new paragraph"* → paragraph break) → rule-based polish (spacing,
+  punctuation, capitalization).
 - The HUD is a non-activating `NSPanel`, so your keystrokes and focus are
   never stolen. Text insertion is a synthetic ⌘V that saves and restores
   your clipboard.
@@ -143,6 +150,8 @@ model loads in about 1 s once cached — a first-ever launch downloads the
 | Smart Correction | Enable/disable on-device Apple Foundation Model post-processing |
 | Correction Mode | Speed (Fast, prewarmed session) or Quality (deeper cross-sentence context) |
 | Correction Style | Clean (fillers & corrections only), Natural (default: fixes grammar), Polished |
+| Voice Commands | Enable/disable spoken formatting commands ("new paragraph", "bullet", "make it bold", …) |
+| Snippets | Enable/disable text expansion, and manage your abbreviation → expansion pairs |
 | Recognition Preset | Speed (240 ms), Medium (480 ms default), Quality (720 ms), or Custom |
 | Transcription delay | Fine-tune streaming lookahead delay (80 ms–2400 ms) |
 | Updates | Automatic background update checking and manual Check for Updates |

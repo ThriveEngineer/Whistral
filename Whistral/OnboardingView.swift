@@ -272,9 +272,12 @@ private struct WelcomeStep: View {
             BulletRow(systemImage: "broom.fill",
                       title: "Smart on-device correction",
                       detail: "Apple Foundation Models clean up fillers (uh, um...), fix spoken self-corrections ('meet at 10, sorry 11am' -> '11am'), and polish grammar.")
+            BulletRow(systemImage: "text.bubble",
+                      title: "Voice commands & snippets",
+                      detail: "Say \"new paragraph\", \"bullet list\", or \"make it bold\" while dictating. Define snippets like \"sig\" -> your signature in Settings > Text.")
             BulletRow(systemImage: "lock.shield",
                       title: "100% private and offline",
-                      detail: "Both speech recognition and smart correction run entirely on your Mac. Nothing is ever sent to the cloud.")
+                      detail: "Speech recognition, smart correction, and post-processing all run entirely on your Mac. Nothing is ever sent to the cloud.")
             BulletRow(systemImage: "keyboard",
                       title: "Global dictation shortcut",
                       detail: "Hold \(AppModel.shared.settings.hotkeyDisplay) while you speak, and release to insert clean text directly into any focused app.")
@@ -415,6 +418,9 @@ private struct FinishStep: View {
             BulletRow(systemImage: "broom.fill",
                       title: "Smart Correction is active",
                       detail: "Filler words and mid-sentence corrections are resolved automatically. You can toggle or tune Speed vs Quality in Settings.")
+            BulletRow(systemImage: "text.bubble",
+                      title: "Try voice commands & snippets",
+                      detail: "Say \"new paragraph\" or \"bullet list\" while dictating. Add snippets like \"sig\" in Settings > Text to expand shortcuts into full text.")
             BulletRow(systemImage: "menubar.rectangle",
                       title: "Lives in your menu bar",
                       detail: "Access Settings, switch models or presets (Speed, Medium, Quality), or copy recent transcripts from the menu bar.")

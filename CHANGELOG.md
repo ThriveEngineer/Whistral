@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
+### Performance
+
+- **14× faster text post-processing** — all `NSRegularExpression` patterns in
+  the voice-command / snippet / polish pipeline are now pre-compiled once at
+  startup instead of being recompiled on every transcript (~109 compilations
+  eliminated per dictation). Measured: 28 ms → 2 ms for a 5000-character
+  transcript on the main thread.
+- **Sidecar stdout reader is now event-driven** (`readabilityHandler`) instead
+  of busy-spinning on `availableData`; line splitting uses a cursor instead of
+  O(n²) buffer removal.
+- **Engine decode loop uses blocking queue waits** (`queue.get(timeout=…)`)
+  instead of `time.sleep(0.01)` polling — removes up to 10 ms of per-cycle
+  latency and eliminates a 100 Hz busy-wait on the MLX worker thread.
+- **Fixed `mx.clear_cache()` never firing during streaming** — it used the
+  per-call loop index instead of the global token count, so the Metal
+  allocator cache was never cleared across long sessions.
+- **Dropped redundant per-event `stdout.flush()`** in the engine (the process
+  already runs unbuffered with `-u`).
+- **Permission polling moved off the main run loop** to a background queue.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

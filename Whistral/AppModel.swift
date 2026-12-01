@@ -53,6 +53,8 @@ final class AppModel: ObservableObject {
     @Published var engineState: EngineState = .stopped
     @Published var lastError: String?
     @Published var lastTranscript: String = ""
+    /// Persisted transcript history (newest first), capped at
+    /// `SettingsStore.historyLimit` entries and saved on every record.
     @Published var recentTranscripts: [String] = []
 
     @Published var showOnboarding = false
@@ -70,6 +72,7 @@ final class AppModel: ObservableObject {
     /// Called once from AppDelegate after launch.
     func start() {
         loadSettings()
+        recentTranscripts = settings.loadHistory()
         wireEngineClient()
         observePhaseForIdleUnload()
         engineClient.delegate = self
@@ -277,9 +280,10 @@ final class AppModel: ObservableObject {
     func recordTranscript(_ text: String) {
         guard !text.isEmpty else { return }
         recentTranscripts.insert(text, at: 0)
-        if recentTranscripts.count > 10 {
-            recentTranscripts.removeLast(recentTranscripts.count - 10)
+        if recentTranscripts.count > SettingsStore.historyLimit {
+            recentTranscripts.removeLast(recentTranscripts.count - SettingsStore.historyLimit)
         }
+        settings.saveHistory(recentTranscripts)
     }
 }
 

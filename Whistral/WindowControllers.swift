@@ -78,3 +78,33 @@ final class SettingsWindowController {
         window?.title = title
     }
 }
+
+@MainActor
+final class HistoryWindowController {
+
+    static let shared = HistoryWindowController()
+
+    private var window: NSWindow?
+
+    func show() {
+        if window == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Transcript History"
+            window.contentView = NSHostingView(rootView: HistoryView())
+            window.center()
+            window.isReleasedWhenClosed = false
+            window.tabbingMode = .disallowed
+            self.window = window
+        }
+        window?.makeKeyAndOrderFront(nil)
+        // Activate the app so the window comes frontmost even though the app
+        // is an .accessory (menu-bar) app.
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.unhide(nil)
+    }
+}

@@ -2,7 +2,7 @@
 //  SettingsView.swift
 //  Whistral
 //
-//  The Settings window: General, Dictation, Engine, About panes presented as
+//  The Settings window: General, Dictation, Text, Engine, About panes presented as
 //  toolbar tabs, per Apple's macOS settings guidance.
 //
 
@@ -371,6 +371,7 @@ private struct TextPane: View {
                                         }
                                         .buttonStyle(.borderless)
                                         .controlSize(.small)
+                                        .accessibilityLabel("Edit snippet \(snippet.abbreviation)")
                                         Button(role: .destructive) {
                                             settings.snippets.removeAll { $0.id == snippet.id }
                                         } label: {
@@ -378,6 +379,7 @@ private struct TextPane: View {
                                         }
                                         .buttonStyle(.borderless)
                                         .controlSize(.small)
+                                        .accessibilityLabel("Delete snippet \(snippet.abbreviation)")
                                     }
                                     .font(.callout)
                                 }

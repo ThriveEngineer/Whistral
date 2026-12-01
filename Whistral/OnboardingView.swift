@@ -86,7 +86,7 @@ struct OnboardingView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Spacer()
-                Button(model.step == .welcome ? "Continue" : "Continue") {
+                Button(model.step == .finish ? "Finish" : "Continue") {
                     model.advance()
                 }
                 .disabled(!model.canContinue)

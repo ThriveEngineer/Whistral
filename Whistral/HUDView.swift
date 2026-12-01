@@ -22,7 +22,7 @@ struct HUDView: View {
 
             case .transcribing:
                 // Loading spinner: centered in the pill
-                LoadingSpinner()
+                LoadingSpinner(reduceMotion: reduceMotion)
 
             case .cleaning:
                 // Clean-up indicator: broom — centered in the pill
@@ -42,13 +42,24 @@ struct HUDView: View {
                 .fill(.ultraThinMaterial)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Dictation HUD")
+        .accessibilityLabel(hudAccessibilityLabel)
+    }
+
+    private var hudAccessibilityLabel: String {
+        switch controller.phase {
+        case .listening: return "Listening"
+        case .transcribing: return "Transcribing…"
+        case .cleaning: return "Cleaning up text"
+        case .hidden: return "Dictation HUD"
+        }
     }
 }
 
 // MARK: - Loading Spinner (Pure SwiftUI: guaranteed animation in nonactivating panel)
 
 struct LoadingSpinner: View {
+
+    let reduceMotion: Bool
 
     @State private var isSpinning = false
 
@@ -60,10 +71,11 @@ struct LoadingSpinner: View {
                 style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
             )
             .frame(width: 16, height: 16)
-            .rotationEffect(.degrees(isSpinning ? 360 : 0))
-            .animation(.linear(duration: 0.8).repeatForever(autoreverses: false), value: isSpinning)
+            // Reduce Motion: static partial arc instead of a spinning one
+            .rotationEffect(.degrees(isSpinning && !reduceMotion ? 360 : 0))
+            .animation(reduceMotion ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false), value: isSpinning)
             .onAppear {
-                isSpinning = true
+                if !reduceMotion { isSpinning = true }
             }
             .accessibilityLabel("Processing transcription")
     }
